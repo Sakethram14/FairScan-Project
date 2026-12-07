@@ -1,91 +1,55 @@
-# 🛡️ FairScan: Intercepting Bias Before It Deploys
+# FairScan: Hiring-Bias Audit for the Indian Context
 
-Welcome to **FairScan**! A comprehensive algorithmic auditing and real-time interception platform designed to detect, expose, and remediate AI bias. FairScan shifts fairness "left" by integrating directly into your CI/CD pipelines, while also offering robust live monitoring for production environments.
+FairScan audits hiring datasets and model outputs for unfair treatment of groups. It computes standard fairness metrics on a dataset you upload, uses Gemini to flag columns that may act as hidden proxies for caste, class or region in India, and estimates how much a data-augmentation fix could close the gap.
 
----
+Built for the **Google Solution Challenge 2026** (selected among the Top 106 teams).
 
-## 🛠️ Tech Stack
-
-- **Frontend:** React, Vite, Tailwind CSS
-- **Data Visualization:** Recharts, React-Simple-Maps, TopoJSON
-- **Backend:** Node.js, Express.js
-- **AI & ML Integration:** Google GenAI SDK (Gemini 2.5 Flash)
-- **DevOps & CI/CD:** GitHub Actions 
+> **Status of this repository:** it contains the Express/TypeScript backend (`server.ts`) and project configuration. The React frontend source folder (`src/`) is **not included**, so `npm run dev` starts the API but the web interface will not load from this repository alone.
 
 ---
 
-## ✨ Key Features
+## What the backend does
 
-### 🚀 1. CI/CD API Integration (Shift-Left Fairness)
-Treat fairness as a unit test! Developers can push validation datasets through our API endpoints during the deployment phase.
-- If a model violates the **Four-Fifths Rule** or demonstrates severe disparate impact, FairScan automatically **halts the GitHub Actions deployment pipeline** and exits with an error code. 
-- Prevents biased models from ever reaching production.
+| Endpoint | What it does | How |
+| --- | --- | --- |
+| `POST /api/audit/analyze` | Fairness metrics for a dataset | Per-group approval rate and true-positive rate, **disparate impact ratio** (lowest ÷ highest approval rate), demographic parity gap, overall accuracy when a label column is given. Verdict uses the **four-fifths rule**: ratio < 0.8 = CRITICAL, < 0.9 = WARNING, otherwise PASS. |
+| `POST /api/audit/proxy-signals` | Flags proxy columns | **Gemini 2.5 Flash** with a strict JSON response schema sorts columns into four India-specific categories: vernacular / medium of instruction, geographic tier, first-generation status, digital divide. Without an API key it falls back to keyword matching on column names. |
+| `POST /api/lens/analyze-resume` | Explains bias risks in one resume | Gemini prompt that lists the ways an automated screener could penalise the candidate (pin code, college tier, gaps, language, etc.), with a fallback when no key is set. |
+| `POST /api/simulate` | "What-if" parity estimate | Splits rows into hard and easy tiers by distance from the decision threshold, then creates synthetic rows by mixing numeric features of advantaged and disadvantaged hard-tier rows (mixup with λ ~ Beta(0.2, 0.2)) and recomputes group approval rates. No model is retrained; the result is an estimate of how much the parity gap could close. |
+| `GET /api/monitor/stream` | Live event feed (Server-Sent Events) | Streams a real event each time an audit runs. **It also emits simulated demo events every 2 seconds** (random endpoints and flags) so the dashboard is never empty. |
 
-### 🔴 2. Real-Time Live Monitor & Current Bias Trends
-For models already in the wild, FairScan acts as a middleware proxy analyzing real-time inference streams.
-- **Live Monitoring:** Calculates rolling Disparate Impact and Demographic Parity gaps.
-- **Current Bias Trends:** Real-time pulse animations and alert tickers to immediately flag active anomalies (e.g., "Active Alert: Multi-lingual Penalty Spike").
+## Honest limits
 
-### 🗺️ 3. Live India Bias Heatmap (Leaderboard)
-Visualizing geographical and regional disparities using interactive maps.
-- Dynamic color scaling to highlight fairness across states (emerald for fairness, red for severe disparate impact).
-- Hover tooltips showing **Urban vs. Rural** approval gaps and local digital divide metrics.
+- There is **no CI/CD integration or GitHub Actions workflow** in this repository. The `/api/audit/analyze` verdict is designed so that a CI job *could* call it and fail the build on CRITICAL, but that script is not included.
+- The live monitor is not connected to a real production model; apart from audit events it shows simulated traffic.
+- The simulator estimates parity recovery on augmented data; it does not prove that a retrained model would behave the same way.
+- Gemini outputs are model judgements, not legal findings.
 
-### 📊 4. Deep Analytics & Audit Reports
-Deep, actionable analytics for compliance and investigation teams.
-- Breaks down approval gaps and Disparate Impact Ratios.
-- **Proxy Variable Detection:** Uses Gemini to identify hidden proxies specific to the Indian ecosystem:
-  - 🗣️ **Vernacular Proxy:** Medium of instruction, mother tongue.
-  - 📍 **Geographic Proxy:** Hometown, city tier.
-  - 🎓 **First-Gen Proxy:** First-generation graduates, pedigree.
-  - 📶 **Digital Divide Proxy:** Internet latency, bandwidth.
+## Tech stack
 
-### 🔬 5. Candidate Explorer & Remediation Simulator
-A powerful data explorer for non-technical users to visualize algorithm behavior.
-- **Target State Simulation:** Mathematically simulates the removal of sensitive proxy attributes to project a "recovered parity score".
-- Powered by advanced techniques like **Curriculum Learning** and **RegMixup** data augmentation.
+- **Backend:** Node.js, Express, TypeScript (`tsx`)
+- **AI:** Google GenAI SDK (Gemini 2.5 Flash) with JSON response schemas
+- **Config:** Firebase project settings (`firebase-applet-config.json`, `firestore.rules`)
+- **Data:** `sample_dataset.csv`, `synthetic_dynamic_test.csv`, and `generate_test_dataset.js` for synthetic test data
 
-### 📋 6. Regulatory Readiness Checklist
-Automatically maps your model's fairness metrics against global compliance frameworks.
-- 🇪🇺 **EU AI Act** readiness.
-- 🇮🇳 **India DPDP Act** readiness.
+## Running the backend
 
----
+```bash
+npm install --legacy-peer-deps   # react-simple-maps declares an older React peer
+# create .env with your own key (never commit it)
+echo "GEMINI_API_KEY=your_key_here" > .env
+npm run dev        # starts the Express API on http://localhost:3000
+```
 
-## 🚀 Getting Started
+Example request:
 
-### Prerequisites
-Make sure you have Node.js and npm installed. You will also need a **Gemini API Key** to enable AI proxy detection.
+```bash
+curl -X POST http://localhost:3000/api/audit/analyze \
+  -H "Content-Type: application/json" \
+  -d '{"dataset":[{"gender":"F","hired":1},{"gender":"M","hired":1},{"gender":"F","hired":0}],
+       "sensitiveCol":"gender","predictionCol":"hired"}'
+```
 
-### Installation
+## License
 
-1. **Clone the Repository**
-   ```bash
-   git clone <your-repo-url>
-   cd FairScan-Project
-   ```
-
-2. **Install Dependencies**
-   ```bash
-   npm install
-   ```
-
-3. **Environment Setup**
-   Create a `.env` file in the root directory and add your Gemini API Key:
-   ```env
-   GEMINI_API_KEY=your_google_gemini_api_key_here
-   ```
-
-4. **Run the Application Locally**
-   ```bash
-   npm run dev
-   ```
-   The backend API and the Vite frontend will start on your local development server.
-
----
-
-## 🤝 Contributing
-We welcome contributions! Feel free to open an issue or submit a pull request if you have ideas for new features or improvements.
-
-## 📄 License
-This project is licensed under the MIT License.
+MIT
